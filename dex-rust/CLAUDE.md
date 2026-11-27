@@ -1,11 +1,13 @@
 # CLAUDE.md — dex-rust (local push-to-talk voice assistant)
 
 ## Project overview
+
 A local-first, push-to-talk voice assistant. Tauri (Rust backend + React/TS
 frontend), migrated from an earlier Node.js/TypeScript prototype. A friend
 will also clone and run this repo, so setup friction matters.
 
 ## Current status (as of Nov 2026)
+
 - Working: push-to-talk via global hotkey (Cmd+Shift+Space) → Claude
   responds → spoken reply. This is the one confirmed end-to-end path.
 - In progress / not working: the whisper-rs migration hit an unresolved
@@ -19,6 +21,7 @@ will also clone and run this repo, so setup friction matters.
   accurate without checking the code. Update it when status changes.
 
 ## Architecture
+
 - **Tauri 2.x**: `main.rs` is a thin wrapper calling `lib.rs`'s `run()`.
   All module declarations, managed state, plugins, and `invoke_handler`
   registration live in `lib.rs`.
@@ -44,6 +47,7 @@ will also clone and run this repo, so setup friction matters.
 - **chat_processor** — `process_chat(text)` stub used by `process_text`.
 
 ## Rust conventions in this codebase
+
 - Tauri commands return `Result<T, String>`; map errors with
   `.map_err(|e| e.to_string())?`.
 - Non-critical failures (file cleanup, optional vault context, routing
@@ -55,8 +59,10 @@ will also clone and run this repo, so setup friction matters.
   frontend-facing entry points do.
 - Rust snake_case command args become camelCase in frontend `invoke()` calls.
 - Group imports from the same module: `use foo::{a, b, c};`.
+- Comments explain why, never what. No comments that restate the code (// create the client), narrate changes (// updated to use paths), or mark sections the structure already makes obvious.Keep a comment only for a non-obvious reason, a gotcha, or a deliberate tradeoff. Teaching explanations go in chat, not in the code. Only comment when needed, mostly if something has to be done or need extra attention.
 
 ## Key decisions and why
+
 - **whisper-rs over the whisper-cli binary**: compiles whisper.cpp during
   `cargo build`, so no manual clone/make for a new contributor. The model
   file (`ggml-base.en.bin`) is NOT part of the crate — it's a separate
@@ -84,6 +90,7 @@ will also clone and run this repo, so setup friction matters.
   experiment, not a direction.
 
 ## Environment variables
+
 `.env` lives in `src-tauri/`, is gitignored, and is never committed.
 `.env.example` holds placeholders and is committed.
 
@@ -94,16 +101,18 @@ will also clone and run this repo, so setup friction matters.
 `WHISPER_BINARY` is retired — unused since the whisper-rs migration.
 
 ## Dev gotchas
+
 - `src-tauri/recordings/` is in `.taurignore` — otherwise `tauri dev`
   rebuilds the app every time a recording is written.
 - The app's working directory isn't guaranteed to be the project root;
   build paths from a single helper, not relative strings.
 - Never import a filesystem file into the frontend with `import x from
-  "./file.wav"` to get a path — Vite turns it into a web asset URL, not a
+"./file.wav"` to get a path — Vite turns it into a web asset URL, not a
   path Rust can open. Rust owns file paths.
 - Long-term, recordings should move to Tauri's `app_data_dir()`.
 
 ## Security
+
 This repo has had a real secret leak (an Anthropic API key committed to
 git history, caught by GitHub push protection). Before adding any env var,
 confirm `.env` is gitignored. Never print, log, echo, or commit secret
@@ -111,6 +120,7 @@ values, even partially. If a secret ever lands in a commit, stop and flag
 it before any push — `git revert` does not remove it from history.
 
 ## Communication style
+
 - Lead with the result: what changed, what works, what's still broken.
   Don't narrate the steps taken or restate the request.
 - If something is blocked, failing, or uncertain, say so plainly and first —
@@ -123,6 +133,7 @@ it before any push — `git revert` does not remove it from history.
   question at the end, not mid-paragraph.
 
 ## Learning preference
+
 This project is partly a Rust and AI-systems learning exercise. For new
 concepts (especially RAG, HNSW, embeddings, reranking, and unfamiliar Rust
 patterns), follow `.claude/skills/tutor-mode/SKILL.md`: explain first,
