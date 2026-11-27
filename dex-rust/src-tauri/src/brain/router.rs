@@ -1,4 +1,4 @@
-use crate::brain::claude_api::ask_claude_api;
+use crate::brain::claude_api::{ask_claude_api, Message};
 
 #[derive(Debug, PartialEq)]
 pub enum Route {
@@ -33,7 +33,7 @@ pub async fn should_search_vault(transcript: &str) -> Result<bool, String> {
         transcript
     );
 
-    let response = ask_claude_api(prompt, "claude-haiku-4-5-20251001").await?;
+    let response = ask_claude_api(vec![Message::user(prompt)], "claude-haiku-4-5-20251001").await?;
     Ok(response.trim().to_lowercase().starts_with("yes"))
 }
 

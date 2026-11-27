@@ -1,10 +1,26 @@
 use serde::{Deserialize, Serialize};
 use std::env;
 
-#[derive(Serialize)]
-struct Message {
-    role: String,
-    content: String,
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Message {
+    pub role: String,
+    pub content: String,
+}
+
+impl Message {
+    pub fn user(content: impl Into<String>) -> Self {
+        Message {
+            role: "user".to_string(),
+            content: content.into(),
+        }
+    }
+
+    pub fn assistant(content: impl Into<String>) -> Self {
+        Message {
+            role: "assistant".to_string(),
+            content: content.into(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -24,7 +40,7 @@ struct ApiResponse {
     content: Vec<ContentBlock>,
 }
 
-pub async fn ask_claude_api(prompt: String, model: &str) -> Result<String, String> {
+pub async fn ask_claude_api(messages: Vec<Message>, model: &str) -> Result<String, String> {
     let api_key = env::var("ANTHROPIC_API_KEY")
         .map_err(|_| "ANTHROPIC_API_KEY not set in .env".to_string())?;
 
@@ -33,10 +49,7 @@ pub async fn ask_claude_api(prompt: String, model: &str) -> Result<String, Strin
     let request_body = ApiRequest {
         model: model.to_string(),
         max_tokens: 1024,
-        messages: vec![Message {
-            role: "user".to_string(),
-            content: prompt,
-        }],
+        messages,
     };
 
     let response = client
