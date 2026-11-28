@@ -16,7 +16,7 @@ use pipeline::process_text;
 use tauri::Manager;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use transcription::transcriber::transcribe;
-use window::set_panel_mode;
+use window::{build_tray, minimize_panel, quit_app, set_panel_mode};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -24,6 +24,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_positioner::init())
         .manage(RecordingState::new())
         .manage(WhisperState::new())
         .manage(ConversationState::new())
@@ -32,6 +33,7 @@ pub fn run() {
             // app_data_dir needs the app handle, so the log can't go through Builder::manage.
             let log_path = app.path().app_data_dir()?.join("error_log.jsonl");
             app.manage(ErrorLog::load(log_path));
+            build_tray(app)?;
             app.global_shortcut().on_shortcut(
                 "CommandOrControl+Shift+Space",
                 move |app_handle, _shortcut, event| {
@@ -53,6 +55,8 @@ pub fn run() {
             process_text,
             reset_conversation,
             set_panel_mode,
+            minimize_panel,
+            quit_app,
             get_error_log,
         ])
         .run(tauri::generate_context!())
