@@ -1,5 +1,6 @@
 mod audio_modules;
 mod brain;
+mod events;
 mod transcription;
 
 use audio_modules::recorder::{toggle_recording, toggle_recording_internal, RecordingState};
