@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::State;
 
 const MAX_ENTRIES: usize = 500;
+const RETENTION_SECS: u64 = 14 * 24 * 60 * 60;
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ErrorEntry {
@@ -32,8 +33,7 @@ impl ErrorLog {
             .filter_map(|line| serde_json::from_str(line).ok())
             .collect();
 
-        if entries.len() > MAX_ENTRIES {
-            entries.drain(..entries.len() - MAX_ENTRIES);
+        if retain_recent(&mut entries, now_secs()) {
             rewrite(&path, &entries);
         }
 
@@ -45,10 +45,7 @@ impl ErrorLog {
 
     pub fn push(&self, source: &str, message: &str) -> ErrorEntry {
         let entry = ErrorEntry {
-            timestamp: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0),
+            timestamp: now_secs(),
             source: source.to_string(),
             message: message.to_string(),
         };
@@ -57,9 +54,7 @@ impl ErrorLog {
         // It's one short blocking write with no .await, so holding the lock is safe.
         let mut entries = self.lock();
         entries.push(entry.clone());
-        if entries.len() > MAX_ENTRIES {
-            entries.remove(0);
-        }
+        retain_recent(&mut entries, entry.timestamp);
         self.append(&entry);
 
         entry
@@ -95,6 +90,25 @@ impl ErrorLog {
     }
 }
 
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+// Entries are appended in time order, so the cap can drop from the front.
+// Returns whether anything was dropped so `load` knows the file needs rewriting.
+fn retain_recent(entries: &mut Vec<ErrorEntry>, now: u64) -> bool {
+    let before = entries.len();
+    let cutoff = now.saturating_sub(RETENTION_SECS);
+    entries.retain(|entry| entry.timestamp >= cutoff);
+    if entries.len() > MAX_ENTRIES {
+        entries.drain(..entries.len() - MAX_ENTRIES);
+    }
+    entries.len() != before
+}
+
 fn rewrite(path: &Path, entries: &[ErrorEntry]) {
     let body: String = entries
         .iter()
@@ -111,7 +125,7 @@ pub fn get_error_log(log: State<ErrorLog>) -> Vec<ErrorEntry> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ErrorEntry, ErrorLog, MAX_ENTRIES};
+    use super::{now_secs, retain_recent, ErrorEntry, ErrorLog, MAX_ENTRIES, RETENTION_SECS};
     use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -127,13 +141,46 @@ mod tests {
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 
-    fn line(message: &str) -> String {
+    fn line_at(message: &str, timestamp: u64) -> String {
         let entry = ErrorEntry {
-            timestamp: 1,
+            timestamp,
             source: "test".to_string(),
             message: message.to_string(),
         };
         serde_json::to_string(&entry).unwrap()
+    }
+
+    fn line(message: &str) -> String {
+        line_at(message, now_secs())
+    }
+
+    #[test]
+    fn retain_recent_drops_entries_older_than_the_retention_window() {
+        let now = 10 * RETENTION_SECS;
+        let entry = |timestamp| ErrorEntry {
+            timestamp,
+            source: "test".to_string(),
+            message: String::new(),
+        };
+        let mut entries = vec![entry(now - RETENTION_SECS - 1), entry(now - RETENTION_SECS), entry(now)];
+
+        assert!(retain_recent(&mut entries, now));
+        assert_eq!(entries.len(), 2);
+        assert!(!retain_recent(&mut entries, now));
+    }
+
+    #[test]
+    fn load_drops_expired_entries_and_rewrites_the_file() {
+        let path = temp_log_path("expired");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let expired = now_secs() - RETENTION_SECS - 60;
+        fs::write(&path, format!("{}\n{}\n", line_at("stale", expired), line("fresh"))).unwrap();
+
+        let entries = ErrorLog::load(path.clone()).snapshot();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].message, "fresh");
+        assert!(!fs::read_to_string(&path).unwrap().contains("stale"));
+        cleanup(&path);
     }
 
     #[test]
