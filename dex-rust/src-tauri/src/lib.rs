@@ -7,6 +7,7 @@ use audio_modules::recorder::{toggle_recording, toggle_recording_internal, Recor
 use audio_modules::speaker::speak;
 use audio_modules::whisper_state::WhisperState;
 use brain::conversation::ConversationState;
+use brain::error_log::{get_error_log, ErrorLog};
 use chat::chat_processor::process_chat;
 use tauri::Manager;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -23,6 +24,9 @@ pub fn run() {
         .manage(ConversationState::new())
         .setup(|app| {
             let _handle = app.handle().clone();
+            // app_data_dir needs the app handle, so the log can't go through Builder::manage.
+            let log_path = app.path().app_data_dir()?.join("error_log.jsonl");
+            app.manage(ErrorLog::load(log_path));
             app.global_shortcut().on_shortcut(
                 "CommandOrControl+Shift+Space",
                 move |app_handle, _shortcut, event| {
@@ -42,6 +46,7 @@ pub fn run() {
             toggle_recording,
             transcribe,
             process_chat,
+            get_error_log,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
