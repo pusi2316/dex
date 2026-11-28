@@ -6,6 +6,7 @@ mod transcription;
 use audio_modules::recorder::{toggle_recording, toggle_recording_internal, RecordingState};
 use audio_modules::speaker::speak;
 use audio_modules::whisper_state::WhisperState;
+use brain::conversation::ConversationState;
 use chat::chat_processor::process_chat;
 use tauri::Manager;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -19,6 +20,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(RecordingState::new())
         .manage(WhisperState::new())
+        .manage(ConversationState::new())
         .setup(|app| {
             let _handle = app.handle().clone();
             app.global_shortcut().on_shortcut(
