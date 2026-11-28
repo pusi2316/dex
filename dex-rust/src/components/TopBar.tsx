@@ -50,13 +50,33 @@ export function TopBar({
   // where you grab the window. Tauri only drags from elements carrying the
   // attribute, so the children are made click-through in CSS.
   return (
-    <div className="topbar" data-tauri-drag-region>
-      <div className="topbar__left" data-tauri-drag-region>
-        <div className="topbar__dot" />
-        <span className="topbar__word">D.E.X</span>
-        <span className="topbar__meta">{meta}</span>
+    <div className="header">
+      <div className="topbar" data-tauri-drag-region>
+        <div className="topbar__left" data-tauri-drag-region>
+          <div className="topbar__dot" />
+          <span className="topbar__word">D.E.X</span>
+          <span className="topbar__meta">{meta}</span>
+        </div>
+        <div className="topbar__actions">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Minimize"
+            onClick={onMinimize}
+          >
+            <Icon path="M6 12h12" />
+          </button>
+          <button
+            type="button"
+            className="icon-button icon-button--danger"
+            aria-label="Quit Dex"
+            onClick={onQuit}
+          >
+            <Icon path="M12 3v8M6.3 7.2a8 8 0 1 0 11.4 0" />
+          </button>
+        </div>
       </div>
-      <div className="topbar__actions">
+      <div className="toolbar">
         <button
           type="button"
           className="icon-button"
@@ -74,23 +94,6 @@ export function TopBar({
           onClick={onToggleMode}
         >
           <Icon path={expanded ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
-        </button>
-        <span className="topbar__sep" aria-hidden="true" />
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="Minimize"
-          onClick={onMinimize}
-        >
-          <Icon path="M6 12h12" />
-        </button>
-        <button
-          type="button"
-          className="icon-button icon-button--danger"
-          aria-label="Quit Dex"
-          onClick={onQuit}
-        >
-          <Icon path="M12 3v8M6.3 7.2a8 8 0 1 0 11.4 0" />
         </button>
       </div>
     </div>

@@ -203,12 +203,20 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.topbar__sep {
-  align-self: center;
-  width: 1px;
-  height: 16px;
-  margin: 0 4px;
-  background: var(--border-control);
+.header {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.toolbar {
+  display: flex;
+  gap: 2px;
+}
+.toolbar .icon-button {
+  width: 24px;
+  height: 24px;
 }
 .topbar__dot {
   width: 6px;
@@ -264,7 +272,7 @@ button {
   display: flex;
   align-items: center;
   gap: 16px;
-  height: 104px;
+  height: 100px;
 }
 
 .reactor {
