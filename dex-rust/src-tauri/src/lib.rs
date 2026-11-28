@@ -8,7 +8,6 @@ use audio_modules::recorder::{toggle_recording, toggle_recording_internal, Recor
 use audio_modules::speaker::speak;
 use audio_modules::whisper_state::WhisperState;
 use brain::{
-    ask_brain,
     conversation::ConversationState,
     error_log::{get_error_log, ErrorLog},
 };
@@ -49,7 +48,6 @@ pub fn run() {
             speak,
             toggle_recording,
             transcribe,
-            ask_brain,
             process_text,
             get_error_log,
         ])

@@ -10,7 +10,7 @@ use conversation::ConversationState;
 use error_log::ErrorLog;
 use router::{classify, Route};
 use std::time::Instant;
-use tauri::{AppHandle, State};
+use tauri::AppHandle;
 
 const SONNET: &str = "claude-sonnet-5";
 const NO_MODEL: &str = "none";
@@ -74,18 +74,6 @@ pub async fn think(
         latency_ms: started.elapsed().as_millis() as u64,
         failed_stage,
     }
-}
-
-// Temporary: replaced by `process_text` once the event pipeline is wired.
-// Tauri requires a Result for async commands that borrow state.
-#[tauri::command]
-pub async fn ask_brain(
-    text: String,
-    app: AppHandle,
-    conversation: State<'_, ConversationState>,
-    error_log: State<'_, ErrorLog>,
-) -> Result<String, String> {
-    Ok(think(&text, &app, &conversation, &error_log).await.text)
 }
 
 pub fn record_error(app: &AppHandle, error_log: &ErrorLog, source: &str, message: &str) {
