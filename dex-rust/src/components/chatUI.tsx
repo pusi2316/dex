@@ -1,13 +1,33 @@
 import { useState, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useDexEvent } from "../hooks/useDexEvent";
+import type { DexError, DexState, Reply, Transcript } from "../types/dex";
 
 type ChatMessage = { role: "user" | "assistant"; text: string };
+
+const BUSY_STATES: DexState[] = ["transcribing", "thinking", "speaking"];
 
 export function ChatUI() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [dexState, setDexState] = useState<DexState>("idle");
+  const [lastError, setLastError] = useState<DexError | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  const busy = sending || BUSY_STATES.includes(dexState);
+
+  function addMessage(role: ChatMessage["role"], text: string) {
+    setMessages((prev) => [...prev, { role, text }]);
+  }
+
+  useDexEvent<DexState>("dex://state", setDexState);
+  useDexEvent<Transcript>("dex://transcript", (t) => {
+    setLastError(null);
+    addMessage("user", t.text);
+  });
+  useDexEvent<Reply>("dex://reply", (r) => addMessage("assistant", r.text));
+  useDexEvent<DexError>("dex://error", setLastError);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -16,22 +36,17 @@ export function ChatUI() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const text = input.trim();
-    if (!text || loading) return;
+    if (!text || busy) return;
 
-    setMessages((prev) => [...prev, { role: "user", text }]);
     setInput("");
-    setLoading(true);
+    setSending(true);
 
     try {
-      const reply = await invoke<string>("ask_brain", { text });
-      setMessages((prev) => [...prev, { role: "assistant", text: reply }]);
+      await invoke("process_text", { text });
     } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", text: `Error: ${err}` },
-      ]);
+      addMessage("assistant", `Error: ${err}`);
     } finally {
-      setLoading(false);
+      setSending(false);
     }
   }
 
@@ -58,6 +73,10 @@ export function ChatUI() {
         ))}
         <div ref={bottomRef} />
       </div>
+      <div style={{ marginTop: 8, fontSize: 12, opacity: 0.7 }}>
+        state: {dexState}
+        {lastError && ` · error in ${lastError.stage}: ${lastError.message}`}
+      </div>
       <form
         onSubmit={handleSubmit}
         style={{ display: "flex", gap: 8, marginTop: 8 }}
@@ -67,10 +86,10 @@ export function ChatUI() {
           onChange={(e) => setInput(e.target.value)}
           placeholder="Type a message..."
           style={{ flex: 1 }}
-          disabled={loading}
+          disabled={busy}
         />
-        <button type="submit" disabled={loading}>
-          {loading ? "..." : "Send"}
+        <button type="submit" disabled={busy}>
+          {busy ? "..." : "Send"}
         </button>
       </form>
     </div>
