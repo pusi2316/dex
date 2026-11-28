@@ -1,14 +1,15 @@
 mod audio_modules;
 mod brain;
-mod chat;
 mod transcription;
 
 use audio_modules::recorder::{toggle_recording, toggle_recording_internal, RecordingState};
 use audio_modules::speaker::speak;
 use audio_modules::whisper_state::WhisperState;
-use brain::conversation::ConversationState;
-use brain::error_log::{get_error_log, ErrorLog};
-use chat::chat_processor::process_chat;
+use brain::{
+    ask_brain,
+    conversation::ConversationState,
+    error_log::{get_error_log, ErrorLog},
+};
 use tauri::Manager;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use transcription::transcriber::transcribe;
@@ -45,7 +46,7 @@ pub fn run() {
             speak,
             toggle_recording,
             transcribe,
-            process_chat,
+            ask_brain,
             get_error_log,
         ])
         .run(tauri::generate_context!())
