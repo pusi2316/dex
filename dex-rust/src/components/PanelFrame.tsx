@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
-import type { DexState } from "../types/dex";
+import type { DexState, PanelMode } from "../types/dex";
 
-type Props = { state: DexState; children: ReactNode };
+type Props = { state: DexState; mode: PanelMode; children: ReactNode };
 
-export function PanelFrame({ state, children }: Props) {
+export function PanelFrame({ state, mode, children }: Props) {
   const paused = state === "idle" || state === "error";
+  const classes = ["panel", `panel--${mode}`, paused ? "is-paused" : ""].join(" ");
 
   return (
-    <div className={`panel${paused ? " is-paused" : ""}`} data-state={state}>
+    <div className={classes} data-state={state}>
       <div className="panel__lines" />
       <div className="panel__sweep" />
       <div className="bracket bracket--tl" />

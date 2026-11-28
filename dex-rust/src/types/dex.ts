@@ -20,3 +20,5 @@ export type Reply = {
 };
 
 export type DexError = { stage: string; message: string };
+
+export type PanelMode = "compact" | "expanded";

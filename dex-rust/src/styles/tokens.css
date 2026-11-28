@@ -21,6 +21,8 @@
 
   /* Not in the spec's list but used by the mockups or needed by the error state. */
   --warn-glow: #ffb54755;
+  --ring-dashed: #3a6a9c;
+  --divider: #16202b;
   --scanline: rgba(80, 160, 255, 0.045);
   --sweep: rgba(61, 155, 255, 0.09);
   --input-glow: rgba(61, 155, 255, 0.08);

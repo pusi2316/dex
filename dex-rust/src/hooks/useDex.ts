@@ -19,10 +19,14 @@ export function useDex() {
   const [state, setState] = useState<DexState>("idle");
   const [log, setLog] = useState<LogEntry[]>([]);
   const [lastReply, setLastReply] = useState<Reply | null>(null);
+  // Kept across turns (unlike lastReply) so the readouts don't blank while thinking.
+  const [lastMeta, setLastMeta] = useState<{ model: string; latencyMs: number } | null>(null);
   const [lastError, setLastError] = useState<DexError | null>(null);
   const [sending, setSending] = useState(false);
+  const [session, setSession] = useState(1);
 
   const busy = sending || BUSY_STATES.includes(state);
+  const turns = log.filter((entry) => entry.role === "user").length;
 
   function addEntry(entry: Omit<LogEntry, "id">) {
     setLog((prev) => [...prev, { ...entry, id: nextLogId++ }]);
@@ -36,6 +40,7 @@ export function useDex() {
   });
   useDexEvent<Reply>("dex://reply", (r) => {
     setLastReply(r);
+    setLastMeta({ model: r.model, latencyMs: r.latencyMs });
     addEntry({ role: "dex", text: r.text, at: r.at });
   });
   useDexEvent<DexError>("dex://error", setLastError);
@@ -63,8 +68,10 @@ export function useDex() {
     }
     setLog([]);
     setLastReply(null);
+    setLastMeta(null);
     setLastError(null);
+    setSession((s) => s + 1);
   }
 
-  return { state, log, lastReply, lastError, busy, sendText, reset };
+  return { state, log, lastReply, lastMeta, lastError, busy, session, turns, sendText, reset };
 }

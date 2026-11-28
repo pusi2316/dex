@@ -1,7 +1,7 @@
-import { CompactPanel } from "./components/CompactPanel";
+import { Panel } from "./components/Panel";
 
 function App() {
-  return <CompactPanel />;
+  return <Panel />;
 }
 
 export default App;
