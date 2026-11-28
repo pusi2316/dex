@@ -1,9 +1,10 @@
+/* The window is transparent so the panel's rounded corners are the real edge. */
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
-  background: var(--bg-page);
+  background: transparent;
 }
 
 body {
@@ -181,10 +182,33 @@ button {
   font: 11px var(--font-mono);
   letter-spacing: 0.14em;
 }
+.topbar {
+  user-select: none;
+  -webkit-user-select: none;
+}
 .topbar__left {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+}
+/* Clicks must land on the drag-region parent for the window to move. */
+.topbar__left > * {
+  pointer-events: none;
+}
+.topbar__meta {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar__sep {
+  align-self: center;
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--border-control);
 }
 .topbar__dot {
   width: 6px;
@@ -201,6 +225,7 @@ button {
 .topbar__actions {
   display: flex;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .icon-button {
@@ -219,6 +244,10 @@ button {
 .icon-button:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--core);
+}
+.icon-button--danger:hover:not(:disabled) {
+  border-color: var(--warn);
+  color: var(--warn);
 }
 .icon-button:focus-visible,
 .command__send:focus-visible {

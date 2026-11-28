@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useDex } from "../hooks/useDex";
 import { useElapsed } from "../hooks/useElapsed";
 import { usePanelMode } from "../hooks/usePanelMode";
@@ -6,6 +7,9 @@ import { CompactBody } from "./CompactBody";
 import { ExpandedBody } from "./ExpandedBody";
 import { PanelFrame } from "./PanelFrame";
 import { TopBar } from "./TopBar";
+
+const minimize = () => invoke("minimize_panel").catch((e) => console.error("[dex] minimize failed:", e));
+const quit = () => invoke("quit_app").catch((e) => console.error("[dex] quit failed:", e));
 
 export function Panel() {
   const dex = useDex();
@@ -24,6 +28,8 @@ export function Panel() {
         busy={dex.busy}
         onNewConversation={dex.reset}
         onToggleMode={toggle}
+        onMinimize={minimize}
+        onQuit={quit}
       />
       {mode === "compact" ? (
         <CompactBody
