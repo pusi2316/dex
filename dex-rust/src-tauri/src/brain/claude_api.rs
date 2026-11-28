@@ -32,12 +32,15 @@ struct ApiRequest {
 
 #[derive(Deserialize)]
 struct ContentBlock {
-    text: String,
+    #[serde(rename = "type")]
+    kind: String,
+    text: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct ApiResponse {
     content: Vec<ContentBlock>,
+    stop_reason: Option<String>,
 }
 
 pub async fn ask_claude_api(messages: Vec<Message>, model: &str) -> Result<String, String> {
@@ -68,11 +71,63 @@ pub async fn ask_claude_api(messages: Vec<Message>, model: &str) -> Result<Strin
         return Err(format!("API error {}: {}", status, body));
     }
 
-    let parsed: ApiResponse = response.json().await.map_err(|e| e.to_string())?;
+    // reqwest's own json() reports every failure as "error decoding response body",
+    // hiding whether the read or the parse failed, so split the two steps.
+    let body = response
+        .text()
+        .await
+        .map_err(|e| format!("could not read response body: {e:?}"))?;
+    extract_text(&body)
+}
 
-    parsed
+// Replies can contain non-text blocks, which have no `text` field and made the
+// old parser fail, so only blocks of type "text" are read.
+fn extract_text(body: &str) -> Result<String, String> {
+    let parsed: ApiResponse =
+        serde_json::from_str(body).map_err(|e| format!("could not parse response: {e}"))?;
+
+    let text = parsed
         .content
-        .first()
-        .map(|block| block.text.clone())
-        .ok_or_else(|| "No content in response".to_string())
+        .iter()
+        .filter(|block| block.kind == "text")
+        .filter_map(|block| block.text.as_deref())
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    if text.trim().is_empty() {
+        let kinds: Vec<&str> = parsed.content.iter().map(|b| b.kind.as_str()).collect();
+        return Err(format!(
+            "no text in response (blocks: {kinds:?}, stop_reason: {:?})",
+            parsed.stop_reason
+        ));
+    }
+
+    Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extract_text;
+
+    #[test]
+    fn skips_non_text_blocks_and_joins_text_blocks() {
+        let body = r#"{"content":[
+            {"type":"thinking","thinking":"hmm"},
+            {"type":"text","text":"first"},
+            {"type":"text","text":"second"}
+        ],"stop_reason":"end_turn"}"#;
+        assert_eq!(extract_text(body).unwrap(), "first\nsecond");
+    }
+
+    #[test]
+    fn reports_block_kinds_when_there_is_no_text() {
+        let body = r#"{"content":[{"type":"thinking","thinking":"hmm"}],"stop_reason":"max_tokens"}"#;
+        let err = extract_text(body).unwrap_err();
+        assert!(err.contains("thinking") && err.contains("max_tokens"), "{err}");
+    }
+
+    #[test]
+    fn malformed_json_is_a_parse_error() {
+        assert!(extract_text("not json").unwrap_err().starts_with("could not parse response"));
+    }
 }
