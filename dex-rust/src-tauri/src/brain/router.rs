@@ -26,15 +26,20 @@ impl Route {
     }
 }
 
-pub async fn should_search_vault(transcript: &str) -> Result<bool, String> {
+const HAIKU: &str = "claude-haiku-4-5-20251001";
+
+pub async fn classify(transcript: &str) -> Result<Route, String> {
     let prompt = format!(
-        "Does answering this require searching personal notes/vault? \
-         Reply with only 'yes' or 'no'.\n\nQuery: {}",
+        "Classify the user's message with exactly one label.\n\n\
+         chat: conversation, questions, advice or planning that needs no tools and no personal notes.\n\
+         needs_vault: needs searching the user's personal notes.\n\
+         agentic: asks for an action that needs tools, such as reading, creating or changing files, or running commands.\n\n\
+         Reply with the label first and nothing else.\n\nMessage: {}",
         transcript
     );
 
-    let response = ask_claude_api(vec![Message::user(prompt)], "claude-haiku-4-5-20251001").await?;
-    Ok(response.trim().to_lowercase().starts_with("yes"))
+    let reply = ask_claude_api(vec![Message::user(prompt)], HAIKU).await?;
+    Ok(Route::from_label(&reply))
 }
 
 #[cfg(test)]
