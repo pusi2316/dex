@@ -1,0 +1,30 @@
+:root {
+  --bg-page: #010203;
+  --bg-panel: #04070b;
+  --bg-input: #050a10;
+  --bg-active: #0b1a2c;
+  --grid-line: #0b141d;
+  --border: #17283a;
+  --border-control: #1b2d40;
+  --ring-dim: #2c4a6b;
+  --track: #132030;
+  --accent: #3d9bff;
+  --accent-glow: #3d9bff55;
+  --accent-text: #8fd0ff;
+  --core: #d6ecff;
+  --text: #dce6f0;
+  --text-bright: #eaf3ff;
+  --text-soft: #a9bccf;
+  --text-dim: #5f7a93;
+  --icon: #8fb3d4;
+  --warn: #ffb547;
+
+  /* Not in the spec's list but used by the mockups or needed by the error state. */
+  --warn-glow: #ffb54755;
+  --scanline: rgba(80, 160, 255, 0.045);
+  --sweep: rgba(61, 155, 255, 0.09);
+  --input-glow: rgba(61, 155, 255, 0.08);
+
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+  --font-sans: "Space Grotesk", system-ui, sans-serif;
+}

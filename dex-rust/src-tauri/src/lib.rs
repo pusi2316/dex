@@ -8,7 +8,7 @@ use audio_modules::recorder::{toggle_recording, toggle_recording_internal, Recor
 use audio_modules::speaker::speak;
 use audio_modules::whisper_state::WhisperState;
 use brain::{
-    conversation::ConversationState,
+    conversation::{reset_conversation, ConversationState},
     error_log::{get_error_log, ErrorLog},
 };
 use pipeline::process_text;
@@ -49,6 +49,7 @@ pub fn run() {
             toggle_recording,
             transcribe,
             process_text,
+            reset_conversation,
             get_error_log,
         ])
         .run(tauri::generate_context!())

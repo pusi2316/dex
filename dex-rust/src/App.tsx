@@ -1,12 +1,7 @@
-import "./App.css";
-import { ChatUI } from "./components/chatUI";
+import { CompactPanel } from "./components/CompactPanel";
 
 function App() {
-  return (
-    <main className="container">
-      <ChatUI />
-    </main>
-  );
+  return <CompactPanel />;
 }
 
 export default App;

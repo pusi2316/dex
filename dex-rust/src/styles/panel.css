@@ -1,0 +1,389 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--bg-page);
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+input::placeholder {
+  color: var(--text-dim);
+}
+
+button {
+  font: inherit;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes spinr {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes scan {
+  from {
+    transform: translateY(-120%);
+  }
+  to {
+    transform: translateY(420%);
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes eq {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Every animation lives in this block so Reduce Motion stops all of them. */
+@media (prefers-reduced-motion: no-preference) {
+  .panel__sweep {
+    animation: scan 5s linear infinite;
+  }
+  .topbar__dot,
+  .reactor__core {
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  .reactor__ticks {
+    animation: spin 16s linear infinite;
+  }
+  .reactor__arc {
+    animation: spinr 7s linear infinite;
+  }
+  .equalizer__bar {
+    animation: eq 0.9s ease-in-out infinite;
+    transform-origin: bottom;
+  }
+  .reply__cursor {
+    animation: blink 1s steps(1) infinite;
+  }
+  [data-state="speaking"] .reactor__core {
+    animation-duration: 0.8s;
+  }
+  /* A WebView running constant animations burns CPU even when nobody watches. */
+  .panel.is-paused * {
+    animation-play-state: paused;
+  }
+}
+
+.panel {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+  background-color: var(--bg-panel);
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 16px 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.panel__lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, var(--scanline) 0 1px, transparent 1px 3px);
+}
+
+.panel__sweep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 60px;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent, var(--sweep), transparent);
+}
+
+.bracket {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 0 solid var(--accent);
+}
+.bracket--tl {
+  left: 6px;
+  top: 6px;
+  border-left-width: 1px;
+  border-top-width: 1px;
+}
+.bracket--tr {
+  right: 6px;
+  top: 6px;
+  border-right-width: 1px;
+  border-top-width: 1px;
+}
+.bracket--bl {
+  left: 6px;
+  bottom: 6px;
+  border-left-width: 1px;
+  border-bottom-width: 1px;
+}
+.bracket--br {
+  right: 6px;
+  bottom: 6px;
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+}
+
+.topbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 24px;
+  font: 11px var(--font-mono);
+  letter-spacing: 0.14em;
+}
+.topbar__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.topbar__dot {
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+}
+.topbar__word {
+  color: var(--text-bright);
+}
+.topbar__meta {
+  color: var(--text-dim);
+}
+.topbar__actions {
+  display: flex;
+  gap: 2px;
+}
+
+.icon-button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-control);
+  border-radius: 3px;
+  background: var(--bg-input);
+  color: var(--icon);
+  cursor: pointer;
+}
+.icon-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--core);
+}
+.icon-button:focus-visible,
+.command__send:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+.icon-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.main {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 104px;
+}
+
+.reactor {
+  --ring: var(--accent);
+  --ring-glow: var(--accent-glow);
+  position: relative;
+  width: 100px;
+  height: 100px;
+  flex-shrink: 0;
+}
+[data-state="error"] .reactor {
+  --ring: var(--warn);
+  --ring-glow: var(--warn-glow);
+}
+[data-state="idle"] .reactor {
+  opacity: 0.55;
+}
+.reactor > * {
+  position: absolute;
+  border-radius: 50%;
+}
+.reactor__ticks {
+  inset: 0;
+  opacity: 0.7;
+  background: repeating-conic-gradient(var(--ring) 0 2deg, transparent 2deg 15deg);
+  -webkit-mask: radial-gradient(circle, transparent 64%, #000 65%);
+  mask: radial-gradient(circle, transparent 64%, #000 65%);
+}
+.reactor__arc {
+  inset: 12px;
+  border: 2px solid transparent;
+  border-top-color: var(--ring);
+  border-right-color: var(--ring);
+}
+.reactor__ring {
+  inset: 22px;
+  border: 1px solid var(--ring-dim);
+  box-shadow:
+    0 0 22px var(--ring-glow),
+    inset 0 0 16px var(--ring-glow);
+}
+.reactor__core {
+  inset: 38px;
+  background: var(--core);
+  box-shadow:
+    0 0 18px var(--ring),
+    0 0 40px var(--ring-glow);
+}
+
+.readout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex-grow: 1;
+}
+.status {
+  display: flex;
+  justify-content: space-between;
+  font: 11px var(--font-mono);
+  letter-spacing: 0.12em;
+}
+.status__label {
+  color: var(--accent-text);
+}
+[data-state="idle"] .status__label {
+  color: var(--text-dim);
+}
+[data-state="error"] .status__label {
+  color: var(--warn);
+}
+.status__time {
+  color: var(--text-dim);
+}
+
+.equalizer {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 26px;
+}
+.equalizer__bar {
+  flex-grow: 1;
+  background: var(--accent);
+}
+
+.reply {
+  margin: 0;
+  font: 11px/1.5 var(--font-mono);
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.reply--with-eq {
+  -webkit-line-clamp: 2;
+}
+.reply--empty {
+  color: var(--text-dim);
+}
+.reply__cursor {
+  color: var(--accent);
+}
+
+.command {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  box-sizing: border-box;
+  padding: 0 4px 0 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-control);
+  border-radius: 3px;
+  box-shadow: inset 0 0 12px var(--input-glow);
+}
+.command:focus-within {
+  border-color: var(--accent);
+}
+.command__prompt {
+  font: 13px var(--font-mono);
+  color: var(--accent);
+}
+.command__input {
+  flex-grow: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font: 12px var(--font-mono);
+  outline: none;
+}
+.command__input:disabled {
+  opacity: 0.6;
+}
+.command__send {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  background: var(--bg-active);
+  color: var(--core);
+  box-shadow: 0 0 10px var(--accent-glow);
+  cursor: pointer;
+}
+.command__send:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+  cursor: default;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}

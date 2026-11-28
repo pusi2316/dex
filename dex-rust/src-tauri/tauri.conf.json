@@ -12,9 +12,9 @@
   "app": {
     "windows": [
       {
-        "title": "dex-rust",
-        "width": 800,
-        "height": 600
+        "title": "Dex",
+        "width": 360,
+        "height": 250
       }
     ],
     "security": {
