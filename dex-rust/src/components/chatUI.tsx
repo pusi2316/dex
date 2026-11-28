@@ -23,7 +23,7 @@ export function ChatUI() {
     setLoading(true);
 
     try {
-      const reply = await invoke<string>("process_chat", { text });
+      const reply = await invoke<string>("ask_brain", { text });
       setMessages((prev) => [...prev, { role: "assistant", text: reply }]);
     } catch (err) {
       setMessages((prev) => [
