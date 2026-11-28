@@ -1,6 +1,7 @@
 mod audio_modules;
 mod brain;
 mod events;
+mod pipeline;
 mod transcription;
 
 use audio_modules::recorder::{toggle_recording, toggle_recording_internal, RecordingState};
@@ -11,6 +12,7 @@ use brain::{
     conversation::ConversationState,
     error_log::{get_error_log, ErrorLog},
 };
+use pipeline::process_text;
 use tauri::Manager;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use transcription::transcriber::transcribe;
@@ -48,6 +50,7 @@ pub fn run() {
             toggle_recording,
             transcribe,
             ask_brain,
+            process_text,
             get_error_log,
         ])
         .run(tauri::generate_context!())
