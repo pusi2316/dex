@@ -7,6 +7,7 @@ mod window;
 
 use audio_modules::recorder::{toggle_recording, toggle_recording_internal, RecordingState};
 use audio_modules::speaker::speak;
+use audio_modules::tts::TtsState;
 use audio_modules::whisper_state::WhisperState;
 use brain::{
     conversation::{reset_conversation, ConversationState},
@@ -30,9 +31,10 @@ pub fn run() {
         .manage(ConversationState::new())
         .setup(|app| {
             let _handle = app.handle().clone();
-            // app_data_dir needs the app handle, so the log can't go through Builder::manage.
-            let log_path = app.path().app_data_dir()?.join("error_log.jsonl");
-            app.manage(ErrorLog::load(log_path));
+            // app_data_dir needs the app handle, so these can't go through Builder::manage.
+            let data_dir = app.path().app_data_dir()?;
+            app.manage(ErrorLog::load(data_dir.join("error_log.jsonl")));
+            app.manage(TtsState::load(std::env::var("TTS_MODEL_DIR").ok(), &data_dir));
             build_tray(app)?;
             app.global_shortcut().on_shortcut(
                 "CommandOrControl+Shift+Space",
