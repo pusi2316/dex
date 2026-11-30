@@ -1,3 +1,4 @@
+use crate::audio_modules::speech::normalize::normalize;
 use rodio::buffer::SamplesBuffer;
 use rodio::{ChannelCount, DeviceSinkBuilder, MixerDeviceSink, Player, SampleRate};
 use sherpa_onnx::{
@@ -54,6 +55,11 @@ impl TtsState {
     // async runtime. Playback starts as soon as the first sentence is generated.
     pub fn speak(&self, text: &str) -> Result<(), String> {
         let engine = self.engine.as_ref().ok_or("no engine loaded")?;
+
+        let text = normalize(text);
+        if text.is_empty() {
+            return Ok(());
+        }
         let player = Arc::new(Player::connect_new(engine.sink.mixer()));
 
         {
@@ -72,7 +78,7 @@ impl TtsState {
                 true
             };
 
-            tts.generate_with_config(text, &generation_config(), Some(callback))
+            tts.generate_with_config(&text, &generation_config(), Some(callback))
                 .ok_or("generation failed")?;
         }
 
@@ -87,7 +93,7 @@ impl TtsState {
         let engine = self.engine.as_ref().ok_or("no engine loaded")?;
         let tts = engine.tts.lock().unwrap_or_else(|e| e.into_inner());
         let audio = tts
-            .generate_with_config(text, &generation_config(), None::<fn(&[f32], f32) -> bool>)
+            .generate_with_config(&normalize(text), &generation_config(), None::<fn(&[f32], f32) -> bool>)
             .ok_or("generation failed")?;
         Ok((audio.samples().to_vec(), audio.sample_rate()))
     }
@@ -234,6 +240,25 @@ mod tests {
         assert_eq!(rate, 24000);
         // Measured: 1.53 s when "Staten" is skipped, 2.01 s when it is spoken.
         assert!(seconds > 1.8, "only {seconds:.2}s of audio, so Staten was probably skipped");
+        let _ = fs::remove_dir_all(data);
+    }
+
+    #[test]
+    #[ignore]
+    fn real_model_speaks_numbers() {
+        let model_dir = std::env::var("TTS_MODEL_DIR").expect("set TTS_MODEL_DIR");
+        let data = temp_dir("numbers");
+        let state = TtsState::load(Some(model_dir), &data);
+        assert!(state.is_ready(), "engine failed to load");
+
+        let seconds = |text: &str| {
+            let (samples, rate) = state.synthesize(text).unwrap();
+            samples.len() as f32 / rate as f32
+        };
+        let without = seconds("It takes people to finish.");
+        let with = seconds("It takes 100-200 people to finish.");
+        // Skipped digits would leave the two nearly the same length.
+        assert!(with > without + 0.8, "with numbers {with:.2}s vs without {without:.2}s");
         let _ = fs::remove_dir_all(data);
     }
 }
