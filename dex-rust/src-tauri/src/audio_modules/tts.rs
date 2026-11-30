@@ -1,4 +1,6 @@
-use crate::audio_modules::speech::normalize::normalize;
+use crate::audio_modules::speech::{
+    lexicon::Lexicon, normalize::normalize, phonemize::Phonemizer, unknown::UnknownWords,
+};
 use rodio::buffer::SamplesBuffer;
 use rodio::{ChannelCount, DeviceSinkBuilder, MixerDeviceSink, Player, SampleRate};
 use sherpa_onnx::{
@@ -23,6 +25,9 @@ struct Engine {
     tts: Mutex<OfflineTts>,
     // Dropping the sink stops all playback, so it lives as long as the engine.
     sink: MixerDeviceSink,
+    // Without it the engine's own lexicon route is used, which skips words it lacks.
+    phonemizer: Option<Phonemizer>,
+    unknown: UnknownWords,
 }
 
 pub struct TtsState {
@@ -55,11 +60,9 @@ impl TtsState {
     // async runtime. Playback starts as soon as the first sentence is generated.
     pub fn speak(&self, text: &str) -> Result<(), String> {
         let engine = self.engine.as_ref().ok_or("no engine loaded")?;
-
-        let text = normalize(text);
-        if text.is_empty() {
+        let Some((text, config)) = engine.plan(text) else {
             return Ok(());
-        }
+        };
         let player = Arc::new(Player::connect_new(engine.sink.mixer()));
 
         {
@@ -78,7 +81,7 @@ impl TtsState {
                 true
             };
 
-            tts.generate_with_config(&text, &generation_config(), Some(callback))
+            tts.generate_with_config(&text, &config, Some(callback))
                 .ok_or("generation failed")?;
         }
 
@@ -91,9 +94,12 @@ impl TtsState {
     #[cfg(test)]
     fn synthesize(&self, text: &str) -> Result<(Vec<f32>, i32), String> {
         let engine = self.engine.as_ref().ok_or("no engine loaded")?;
+        let Some((text, config)) = engine.plan(text) else {
+            return Ok((Vec::new(), 24000));
+        };
         let tts = engine.tts.lock().unwrap_or_else(|e| e.into_inner());
         let audio = tts
-            .generate_with_config(&normalize(text), &generation_config(), None::<fn(&[f32], f32) -> bool>)
+            .generate_with_config(&text, &config, None::<fn(&[f32], f32) -> bool>)
             .ok_or("generation failed")?;
         Ok((audio.samples().to_vec(), audio.sample_rate()))
     }
@@ -130,10 +136,50 @@ impl Engine {
         let tts = OfflineTts::create(&config).ok_or("the engine could not load the model")?;
         let sink = DeviceSinkBuilder::open_default_sink().map_err(|e| format!("no audio output: {e}"))?;
 
+        let stock_lexicon = model_dir.join("lexicon-us-en.txt");
+        let phonemizer = match Lexicon::load(&[stock_lexicon.as_path(), extra_lexicon.as_path()]) {
+            Ok(lexicon) => Some(Phonemizer::new(lexicon)),
+            Err(e) => {
+                eprintln!("speech lexicon unavailable ({e}); words missing from the model's lexicon will be skipped");
+                None
+            }
+        };
+        let unknown = UnknownWords::load(data_dir.join("tts").join("unknown-words.txt"));
+
         Ok(Engine {
             tts: Mutex::new(tts),
             sink,
+            phonemizer,
+            unknown,
         })
+    }
+
+    // Prepares a reply for the engine: markdown and numbers become words, then every word
+    // becomes phonemes ourselves so nothing is skipped. None means there is nothing to say.
+    fn plan(&self, raw: &str) -> Option<(String, GenerationConfig)> {
+        let text = normalize(raw);
+        let mut config = generation_config();
+
+        match &self.phonemizer {
+            Some(phonemizer) => {
+                let result = phonemizer.phonemize(&text);
+                self.unknown.record(&result.unknown);
+                if result.sentences.is_empty() {
+                    return None;
+                }
+                config.phoneme_codepoints = Some(
+                    result
+                        .sentences
+                        .iter()
+                        .map(|sentence| sentence.chars().map(|c| c as i32).collect())
+                        .collect(),
+                );
+            }
+            None if text.is_empty() => return None,
+            None => {}
+        }
+
+        Some((text, config))
     }
 }
 
@@ -240,6 +286,24 @@ mod tests {
         assert_eq!(rate, 24000);
         // Measured: 1.53 s when "Staten" is skipped, 2.01 s when it is spoken.
         assert!(seconds > 1.8, "only {seconds:.2}s of audio, so Staten was probably skipped");
+        let _ = fs::remove_dir_all(data);
+    }
+
+    #[test]
+    #[ignore]
+    fn real_model_speaks_inflected_words_the_stock_lexicon_lacks() {
+        let model_dir = std::env::var("TTS_MODEL_DIR").expect("set TTS_MODEL_DIR");
+        let data = temp_dir("inflected");
+        let state = TtsState::load(Some(model_dir), &data);
+        assert!(state.is_ready(), "engine failed to load");
+
+        let seconds = |text: &str| {
+            let (samples, rate) = state.synthesize(text).unwrap();
+            samples.len() as f32 / rate as f32
+        };
+        let without = seconds("The were.");
+        let with = seconds("The boroughs were populated.");
+        assert!(with > without + 0.8, "with {with:.2}s vs without {without:.2}s");
         let _ = fs::remove_dir_all(data);
     }
 
