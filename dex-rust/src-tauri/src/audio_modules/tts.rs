@@ -1,10 +1,11 @@
-use rodio::{DeviceSinkBuilder, MixerDeviceSink};
+use rodio::buffer::SamplesBuffer;
+use rodio::{ChannelCount, DeviceSinkBuilder, MixerDeviceSink, Player, SampleRate};
 use sherpa_onnx::{
     GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsKokoroModelConfig, OfflineTtsModelConfig,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 // Embedded and written out at startup because the engine only takes file paths,
 // and a path relative to the source tree would break once the app is bundled.
@@ -20,7 +21,7 @@ const SPEAKER_ID: i32 = 3;
 struct Engine {
     tts: Mutex<OfflineTts>,
     // Dropping the sink stops all playback, so it lives as long as the engine.
-    _sink: MixerDeviceSink,
+    sink: MixerDeviceSink,
 }
 
 pub struct TtsState {
@@ -49,17 +50,44 @@ impl TtsState {
         self.engine.is_some()
     }
 
+    // Blocks until the whole reply has been spoken, so callers run it off the
+    // async runtime. Playback starts as soon as the first sentence is generated.
+    pub fn speak(&self, text: &str) -> Result<(), String> {
+        let engine = self.engine.as_ref().ok_or("no engine loaded")?;
+        let player = Arc::new(Player::connect_new(engine.sink.mixer()));
+
+        {
+            let tts = engine.tts.lock().unwrap_or_else(|e| e.into_inner());
+            let channels = ChannelCount::new(1).ok_or("invalid channel count")?;
+            let sample_rate = u32::try_from(tts.sample_rate())
+                .ok()
+                .and_then(SampleRate::new)
+                .ok_or("invalid sample rate")?;
+
+            // The engine requires a 'static callback, so it owns its own handle on
+            // the player; we keep ours to wait for playback to finish.
+            let callback_player = Arc::clone(&player);
+            let callback = move |samples: &[f32], _progress: f32| {
+                callback_player.append(SamplesBuffer::new(channels, sample_rate, samples.to_vec()));
+                true
+            };
+
+            tts.generate_with_config(text, &generation_config(), Some(callback))
+                .ok_or("generation failed")?;
+        }
+
+        // The lock is released before waiting so the next reply can start synthesising
+        // while this one finishes playing.
+        player.sleep_until_end();
+        Ok(())
+    }
+
     #[cfg(test)]
     fn synthesize(&self, text: &str) -> Result<(Vec<f32>, i32), String> {
         let engine = self.engine.as_ref().ok_or("no engine loaded")?;
         let tts = engine.tts.lock().unwrap_or_else(|e| e.into_inner());
-        let config = GenerationConfig {
-            sid: SPEAKER_ID,
-            speed: 1.0,
-            ..Default::default()
-        };
         let audio = tts
-            .generate_with_config(text, &config, None::<fn(&[f32], f32) -> bool>)
+            .generate_with_config(text, &generation_config(), None::<fn(&[f32], f32) -> bool>)
             .ok_or("generation failed")?;
         Ok((audio.samples().to_vec(), audio.sample_rate()))
     }
@@ -98,8 +126,16 @@ impl Engine {
 
         Ok(Engine {
             tts: Mutex::new(tts),
-            _sink: sink,
+            sink,
         })
+    }
+}
+
+fn generation_config() -> GenerationConfig {
+    GenerationConfig {
+        sid: SPEAKER_ID,
+        speed: 1.0,
+        ..Default::default()
     }
 }
 
