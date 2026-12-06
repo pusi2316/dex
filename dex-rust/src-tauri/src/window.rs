@@ -1,6 +1,9 @@
 use serde::Deserialize;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{App, AppHandle, LogicalSize, Manager};
+use tauri::{App, AppHandle, LogicalSize, Manager, Window, WindowEvent};
 use tauri_plugin_positioner::{Position, WindowExt};
 
 // Step 5 looks the tray up by this id to swap the icon while listening.
@@ -9,6 +12,29 @@ pub const TRAY_ID: &str = "dex";
 const PANEL_WIDTH: f64 = 360.0;
 const COMPACT_HEIGHT: f64 = 250.0;
 const EXPANDED_HEIGHT: f64 = 620.0;
+
+// Pressing the tray icon can blur the panel, which hides it before the click is
+// handled. A blur this recent means the panel was open when the user clicked.
+const BLUR_GRACE: Duration = Duration::from_millis(300);
+
+#[derive(Default)]
+pub struct PanelState {
+    blurred_at: Mutex<Option<Instant>>,
+    open_at_press: AtomicBool,
+}
+
+impl PanelState {
+    fn record_blur(&self) {
+        *self.blurred_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+    }
+
+    fn just_blurred(&self) -> bool {
+        self.blurred_at
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some_and(|at| at.elapsed() < BLUR_GRACE)
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -38,13 +64,14 @@ pub fn set_panel_mode(app: AppHandle, mode: PanelMode) -> Result<(), String> {
 }
 
 // With no title bar, these two replace the window's own minimize and close buttons.
+// It hides instead of minimizing because there is no dock icon to restore from.
 #[tauri::command]
-pub fn minimize_panel(app: AppHandle) -> Result<(), String> {
+pub fn hide_panel(app: AppHandle) -> Result<(), String> {
     let window = app
         .get_webview_window("main")
         .ok_or_else(|| "main window not found".to_string())?;
 
-    window.minimize().map_err(|e| e.to_string())
+    window.hide().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -63,11 +90,24 @@ pub fn build_tray(app: &App) -> tauri::Result<()> {
 
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
+                button_state,
                 ..
             } = event
             {
-                toggle_panel(tray.app_handle());
+                let app = tray.app_handle();
+                let state = app.state::<PanelState>();
+                match button_state {
+                    // Decided on press, so holding the button down can't outlast the grace period.
+                    MouseButtonState::Down => {
+                        let visible = app
+                            .get_webview_window("main")
+                            .is_some_and(|w| w.is_visible().unwrap_or(false));
+                        state
+                            .open_at_press
+                            .store(visible || state.just_blurred(), Ordering::Relaxed);
+                    }
+                    MouseButtonState::Up => toggle_panel(app, state.open_at_press.load(Ordering::Relaxed)),
+                }
             }
         })
         .build(app)?;
@@ -75,13 +115,22 @@ pub fn build_tray(app: &App) -> tauri::Result<()> {
     Ok(())
 }
 
-pub fn toggle_panel(app: &AppHandle) {
+pub fn on_window_event(window: &Window, event: &WindowEvent) {
+    if let WindowEvent::Focused(false) = event {
+        if window.is_visible().unwrap_or(false) {
+            window.state::<PanelState>().record_blur();
+            let _ = window.hide();
+        }
+    }
+}
+
+fn toggle_panel(app: &AppHandle, was_open: bool) {
     let Some(window) = app.get_webview_window("main") else {
         eprintln!("toggle_panel: main window not found");
         return;
     };
 
-    if window.is_visible().unwrap_or(false) {
+    if was_open {
         let _ = window.hide();
         return;
     }
