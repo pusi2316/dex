@@ -6,17 +6,22 @@ A local-first, push-to-talk voice assistant. Tauri (Rust backend + React/TS
 frontend), migrated from an earlier Node.js/TypeScript prototype. A friend
 will also clone and run this repo, so setup friction matters.
 
-## Current status (as of Nov 2026)
+## Current status (as of 5 Dec 2026)
 
-- Working: push-to-talk via global hotkey (Cmd+Shift+Space) → Claude
-  responds → spoken reply. This is the one confirmed end-to-end path.
-- In progress / not working: the whisper-rs migration hit an unresolved
-  WAV-reading issue. A `process_text` command (bypasses recording and
-  transcription, sends typed text straight into the brain) exists as a
-  workaround so AI-logic work isn't blocked on that fix.
-- `chat_processor::process_chat(text)` is currently a stub (echoes input)
-  for testing the text-to-speech path before real brain logic is wired in.
+- Wired up: typed input (`process_text`) → router → Claude → spoken reply
+  (Kokoro, falling back to macOS `say`). The app launches and the Rust tests
+  pass; this path has not been re-confirmed live.
+- Broken: voice input. The global hotkey (Cmd+Shift+Space) only starts and
+  stops `sox`; nothing then calls `transcribe` or the brain, and no
+  `listening`/`transcribing` events are emitted.
+- Likely cause of the old WAV-reading issue (read error not reproduced):
+  `recorder.rs` kills `sox` with `Child::kill()` (SIGKILL), so the WAV header
+  keeps a placeholder length. Stop it gracefully and wait for it to exit.
+- UI (`src/docs/ui-spec.md`): compact and expanded panels are built but not
+  visually verified. Still missing: hide on blur, hidden on launch, no dock
+  icon, tray icon change while listening.
 - RAG pipeline (replacing vault search) is designed but not built.
+  `needs_vault` takes the plain chat path; `agentic` gets a canned reply.
 - The project is paused for stretches — don't assume this section is still
   accurate without checking the code. Update it when status changes.
 
@@ -25,26 +30,36 @@ will also clone and run this repo, so setup friction matters.
 - **Tauri 2.x**: `main.rs` is a thin wrapper calling `lib.rs`'s `run()`.
   All module declarations, managed state, plugins, and `invoke_handler`
   registration live in `lib.rs`.
+- **pipeline.rs** — the `process_text` command: runs brain → speech and
+  reports progress to the UI through events.
+- **events.rs** — the `dex://` events; the contract is in
+  `src/docs/ui-spec.md`.
+- **window.rs** — tray icon, panel toggle and resize, minimize, quit.
 - **audio_modules/**
-  - `speaker.rs` — speak via macOS `say`, optional voice parameter.
+  - `tts.rs` — `TtsState`, Kokoro speech through sherpa-onnx, played with
+    rodio.
+  - `speech/` — prepares text for Kokoro: `normalize` (markdown, numbers),
+    `lexicon`, `phonemize`, `unknown` (logs unpronounceable words).
+  - `speaker.rs` — macOS `say`, the fallback when Kokoro is unavailable.
   - `recorder.rs` — `RecordingState` (`Mutex<Option<Child>>`), sox
     start/stop toggled by the global hotkey. Records 16kHz mono WAV.
   - `whisper_state.rs` — `WhisperState`, the whisper-rs model loaded once
     at startup and held in managed state (never reloaded per call).
-  - `paths.rs` — single source of truth for the recording file path.
-    Recorder and transcriber must both use it; never hardcode the path.
+- **transcription/transcriber.rs** — the `transcribe` command.
 - **brain/**
+  - `mod.rs` — `think`, the orchestrator. Never fails: errors become a
+    spoken apology plus an error-log entry.
   - `claude_api.rs` — reqwest call to the Anthropic Messages API. Takes a
     message list and a model name so Haiku and Sonnet are both reachable.
-  - `router.rs` — Haiku-based yes/no classification (e.g. "does this need
-    vault search"). Replaced an earlier keyword-matching version that had
-    false positives and false negatives.
+  - `router.rs` — Haiku classification into `chat`, `needs_vault` or
+    `agentic`. Replaced an earlier keyword-matching version that had false
+    positives and false negatives.
   - `conversation.rs` — `ConversationState` (`Mutex<Vec<Message>>`). Full
     history is sent each turn; the API has no memory otherwise.
-  - `mod.rs` — `ask_brain`, the orchestrator command the frontend calls.
-  - `claude_code_search.rs` — shells out to `claude -p` for vault search.
+  - `error_log.rs` — `ErrorLog`, persisted to `error_log.jsonl` in the app
+    data dir.
+  - `claude_code_search.rs` — unused leftover of the old vault search.
     Being replaced entirely by RAG. Don't extend it.
-- **chat_processor** — `process_chat(text)` stub used by `process_text`.
 
 ## Rust conventions in this codebase
 
@@ -89,14 +104,36 @@ will also clone and run this repo, so setup friction matters.
   yes/no and scoring steps (router, reranking). Not adopted — an optional
   experiment, not a direction.
 
+## Running and testing
+
+Needs `sox` installed. From `dex-rust/`:
+
+    npm install
+    npm run tauri dev
+    npx tsc --noEmit
+
+From `src-tauri/`:
+
+    cargo test --lib
+
+Tests marked ignored need the real Kokoro model:
+
+    TTS_MODEL_DIR=/path/to/kokoro-multi-lang-v1_0 cargo test --lib -- --ignored
+
 ## Environment variables
 
 `.env` lives in `src-tauri/`, is gitignored, and is never committed.
-`.env.example` holds placeholders and is committed.
+A committed `.env.example` with placeholders is wanted but doesn't exist yet.
 
     WHISPER_MODEL="/path/to/dex-rust/models/ggml-base.en.bin"
+    TTS_MODEL_DIR="/path/to/dex-rust/models/kokoro-multi-lang-v1_0"
     OBSIDIAN_VAULT_PATH="/path/to/your/vault"
     ANTHROPIC_API_KEY="your-api-key-here"
+
+`WHISPER_MODEL` is required: the app panics at startup without it.
+`TTS_MODEL_DIR` is optional (speech falls back to `say`); the model is the
+sherpa-onnx `kokoro-multi-lang-v1_0` download. `OBSIDIAN_VAULT_PATH` is not
+read by the code yet.
 
 `WHISPER_BINARY` is retired — unused since the whisper-rs migration.
 
@@ -105,7 +142,9 @@ will also clone and run this repo, so setup friction matters.
 - `src-tauri/recordings/` is in `.taurignore` — otherwise `tauri dev`
   rebuilds the app every time a recording is written.
 - The app's working directory isn't guaranteed to be the project root;
-  build paths from a single helper, not relative strings.
+  build paths from a single helper, not relative strings. Not yet done:
+  `recorder.rs` and `transcriber.rs` both hardcode
+  `recordings/dex_recording.wav`.
 - Never import a filesystem file into the frontend with `import x from
 "./file.wav"` to get a path — Vite turns it into a web asset URL, not a
   path Rust can open. Rust owns file paths.
@@ -136,6 +175,6 @@ it before any push — `git revert` does not remove it from history.
 
 This project is partly a Rust and AI-systems learning exercise. For new
 concepts (especially RAG, HNSW, embeddings, reranking, and unfamiliar Rust
-patterns), follow `.claude/skills/tutor-mode/SKILL.md`: explain first,
-check understanding, then implement in small, reviewable increments.
+patterns), use the `tutor-mode` skill: explain first, check understanding,
+then implement in small, reviewable increments.
 Routine fixes and boilerplate don't need tutor mode — just do them.
