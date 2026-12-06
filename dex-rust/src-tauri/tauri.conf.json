@@ -19,7 +19,9 @@
         "decorations": false,
         "transparent": true,
         "resizable": false,
-        "alwaysOnTop": true
+        "alwaysOnTop": true,
+        "visible": false,
+        "skipTaskbar": true
       }
     ],
     "security": {

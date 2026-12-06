@@ -8,7 +8,7 @@ import { ExpandedBody } from "./ExpandedBody";
 import { PanelFrame } from "./PanelFrame";
 import { TopBar } from "./TopBar";
 
-const minimize = () => invoke("minimize_panel").catch((e) => console.error("[dex] minimize failed:", e));
+const hide = () => invoke("hide_panel").catch((e) => console.error("[dex] hide failed:", e));
 const quit = () => invoke("quit_app").catch((e) => console.error("[dex] quit failed:", e));
 
 export function Panel() {
@@ -28,7 +28,7 @@ export function Panel() {
         busy={dex.busy}
         onNewConversation={dex.reset}
         onToggleMode={toggle}
-        onMinimize={minimize}
+        onHide={hide}
         onQuit={quit}
       />
       {mode === "compact" ? (

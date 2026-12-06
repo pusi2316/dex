@@ -8,7 +8,7 @@ type Props = {
   busy: boolean;
   onNewConversation: () => void;
   onToggleMode: () => void;
-  onMinimize: () => void;
+  onHide: () => void;
   onQuit: () => void;
 };
 
@@ -38,7 +38,7 @@ export function TopBar({
   busy,
   onNewConversation,
   onToggleMode,
-  onMinimize,
+  onHide,
   onQuit,
 }: Props) {
   const expanded = mode === "expanded";
@@ -61,8 +61,8 @@ export function TopBar({
           <button
             type="button"
             className="icon-button"
-            aria-label="Minimize"
-            onClick={onMinimize}
+            aria-label="Hide panel"
+            onClick={onHide}
           >
             <Icon path="M6 12h12" />
           </button>
