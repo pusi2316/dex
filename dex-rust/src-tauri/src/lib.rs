@@ -17,7 +17,7 @@ use pipeline::process_text;
 use tauri::Manager;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use transcription::transcriber::transcribe;
-use window::{build_tray, minimize_panel, quit_app, set_panel_mode};
+use window::{build_tray, hide_panel, on_window_event, quit_app, set_panel_mode, PanelState};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -29,7 +29,12 @@ pub fn run() {
         .manage(RecordingState::new())
         .manage(WhisperState::new())
         .manage(ConversationState::new())
+        .manage(PanelState::default())
+        .on_window_event(on_window_event)
         .setup(|app| {
+            // Menu bar app: no dock icon and no app menu.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let _handle = app.handle().clone();
             // app_data_dir needs the app handle, so these can't go through Builder::manage.
             let data_dir = app.path().app_data_dir()?;
@@ -57,7 +62,7 @@ pub fn run() {
             process_text,
             reset_conversation,
             set_panel_mode,
-            minimize_panel,
+            hide_panel,
             quit_app,
             get_error_log,
         ])
