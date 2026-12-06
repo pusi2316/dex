@@ -18,8 +18,9 @@ will also clone and run this repo, so setup friction matters.
   `recorder.rs` kills `sox` with `Child::kill()` (SIGKILL), so the WAV header
   keeps a placeholder length. Stop it gracefully and wait for it to exit.
 - UI (`src/docs/ui-spec.md`): compact and expanded panels are built but not
-  visually verified. Still missing: hide on blur, hidden on launch, no dock
-  icon, tray icon change while listening.
+  visually verified. The app starts hidden with no dock icon and hides on
+  blur (not yet click-tested). Still missing: tray icon change while
+  listening, pausing animations while hidden.
 - RAG pipeline (replacing vault search) is designed but not built.
   `needs_vault` takes the plain chat path; `agentic` gets a canned reply.
 - The project is paused for stretches — don't assume this section is still
@@ -34,7 +35,8 @@ will also clone and run this repo, so setup friction matters.
   reports progress to the UI through events.
 - **events.rs** — the `dex://` events; the contract is in
   `src/docs/ui-spec.md`.
-- **window.rs** — tray icon, panel toggle and resize, minimize, quit.
+- **window.rs** — tray icon, panel toggle and resize, hide (also on blur),
+  quit.
 - **audio_modules/**
   - `tts.rs` — `TtsState`, Kokoro speech through sherpa-onnx, played with
     rodio.
